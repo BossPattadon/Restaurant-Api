@@ -2,7 +2,6 @@ package ku.restaurant.security;
 
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
-import io.jsonwebtoken.security.SecurityException;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -48,24 +47,14 @@ public class JwtUtil {
                 .getPayload().getSubject();
     }
 
-    // Validate JWT token
-    public boolean validateJwtToken(String token) {
-        try {
-            Jwts.parser()
-                    .verifyWith(key).build()
-                    .parseSignedClaims(token);
-            return true;
-        } catch (SecurityException e) {
-            System.out.println("Invalid JWT signature: " + e.getMessage());
-        } catch (MalformedJwtException e) {
-            System.out.println("Invalid JWT token: " + e.getMessage());
-        } catch (ExpiredJwtException e) {
-            System.out.println("JWT token is expired: " + e.getMessage());
-        } catch (UnsupportedJwtException e) {
-            System.out.println("JWT token is unsupported: " + e.getMessage());
-        } catch (IllegalArgumentException e) {
-            System.out.println("JWT claims string is empty: " + e.getMessage());
-        }
-        return false;
+    // Validate JWT token. An invalid token throws a JwtException, which
+    // JwtAuthFilter passes on to the handlers in GlobalExceptionHandler.
+    public void validateJwtToken(String token) {
+        if (token.isBlank())
+            throw new MalformedJwtException("JWT claims string is empty");
+
+        Jwts.parser()
+                .verifyWith(key).build()
+                .parseSignedClaims(token);
     }
 }

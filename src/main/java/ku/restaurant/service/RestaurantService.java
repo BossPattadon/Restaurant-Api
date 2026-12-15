@@ -1,5 +1,7 @@
 package ku.restaurant.service;
 
+import jakarta.persistence.EntityExistsException;
+import jakarta.persistence.EntityNotFoundException;
 import ku.restaurant.dto.RestaurantRequest;
 import ku.restaurant.entity.Restaurant;
 import ku.restaurant.repository.RestaurantRepository;
@@ -25,6 +27,9 @@ public class RestaurantService {
     }
 
     public Restaurant create(RestaurantRequest request) {
+        if (repository.existsByName(request.getName()))
+            throw new EntityExistsException("Restaurant name already exists");
+
         Restaurant restaurant = new Restaurant();
         restaurant.setName(request.getName());
         restaurant.setRating(request.getRating());
@@ -35,12 +40,22 @@ public class RestaurantService {
     }
 
     public Restaurant getRestaurantById(UUID id) {
-        return repository.findById(id).get();
+        return repository.findById(id).orElseThrow(() ->
+                new EntityNotFoundException("Restaurant not found"));
     }
 
     public Restaurant update(RestaurantRequest requestBody) {
         UUID id = requestBody.getId();
-        Restaurant record = repository.findById(id).get();
+        if (id == null)
+            throw new EntityNotFoundException("Restaurant not found");
+
+        Restaurant record = getRestaurantById(id);
+
+        // Renaming must not collide with another restaurant
+        if (!requestBody.getName().equals(record.getName())
+                && repository.existsByName(requestBody.getName()))
+            throw new EntityExistsException("Restaurant name already exists");
+
         record.setName(requestBody.getName());
         record.setRating(requestBody.getRating());
         record.setLocation(requestBody.getLocation());
@@ -49,13 +64,14 @@ public class RestaurantService {
     }
 
     public Restaurant delete(UUID id) {
-        Restaurant record = repository.findById(id).get();
+        Restaurant record = getRestaurantById(id);
         repository.deleteById(id);
         return record;
     }
 
     public Restaurant getRestaurantByName(String name) {
-        return repository.findByName(name);
+        return repository.findByName(name).orElseThrow(() ->
+                new EntityNotFoundException("Restaurant not found"));
     }
 
     public List<Restaurant> getRestaurantByLocation(String location) {
