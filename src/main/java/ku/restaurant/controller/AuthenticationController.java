@@ -1,20 +1,29 @@
 package ku.restaurant.controller;
 
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import ku.restaurant.dto.LoginRequest;
 import ku.restaurant.dto.SignupRequest;
 import ku.restaurant.security.JwtUtil;
+import ku.restaurant.security.SecurityConfig;
 import ku.restaurant.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.WebUtils;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -34,7 +43,7 @@ public class AuthenticationController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<String> authenticateUser(@Valid @RequestBody LoginRequest request) {
+    public ResponseEntity<?> authenticateUser(@Valid @RequestBody LoginRequest request) {
         Authentication authentication =
                 authenticationManager.authenticate(
                         new UsernamePasswordAuthenticationToken(
@@ -43,12 +52,57 @@ public class AuthenticationController {
                         )
                 );
         UserDetails userDetails = (UserDetails) authentication.getPrincipal();
-        return ResponseEntity.ok(jwtUtils.generateToken(userDetails.getUsername()));
+        String token = jwtUtils.generateToken(userDetails.getUsername());
+
+        // The token is only in the cookie, never in the body
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, createCookie(token, 60 * 60)) // 1 hour
+                .body(Map.of("message", "Successfully logged in"));
     }
 
     @PostMapping("/signup")
     public ResponseEntity<String> registerUser(@Valid @RequestBody SignupRequest request) {
         userService.createUser(request);
         return ResponseEntity.ok("User registered successfully!");
+    }
+
+    // JavaScript cannot read the HttpOnly cookie, so the frontend asks here
+    @GetMapping("/me")
+    public ResponseEntity<?> me(HttpServletRequest request) {
+        String token = extractTokenFromCookie(request);
+        if (token == null)
+            return ResponseEntity.status(401).body("No auth token");
+
+        // An invalid token throws a JwtException: see GlobalExceptionHandler
+        jwtUtils.validateJwtToken(token);
+        String username = jwtUtils.getUsernameFromToken(token);
+        return ResponseEntity.ok(userService.getUserInfo(username));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<?> logout(HttpServletRequest request) {
+        String token = extractTokenFromCookie(request);
+        if (token != null)
+            jwtUtils.invalidateToken(token);
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, createCookie("", 0)) // expires immediately
+                .body("Logged out");
+    }
+
+    private String createCookie(String value, long maxAgeSeconds) {
+        return ResponseCookie.from(SecurityConfig.AUTH_COOKIE_NAME, value)
+                .httpOnly(true)         // JavaScript cannot read the cookie
+                .secure(true)           // HTTPS only
+                .path("/")
+                .maxAge(maxAgeSeconds)
+                .sameSite("Strict")     // Not sent on requests from other sites
+                .build()
+                .toString();
+    }
+
+    private String extractTokenFromCookie(HttpServletRequest request) {
+        Cookie cookie = WebUtils.getCookie(request, SecurityConfig.AUTH_COOKIE_NAME);
+        return cookie != null ? cookie.getValue() : null;
     }
 }

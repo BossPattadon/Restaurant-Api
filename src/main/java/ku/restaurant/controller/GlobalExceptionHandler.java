@@ -114,7 +114,7 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>("User not found", HttpStatus.UNAUTHORIZED);
     }
 
-    // The JWT exceptions below come from JwtUtil through JwtAuthFilter
+    // The JWT exceptions below come from JwtUtil through JwtCookieAuthFilter
 
     @ExceptionHandler(SecurityException.class)
     public ResponseEntity<String> handleJwtSignatureExceptions(SecurityException ex) {

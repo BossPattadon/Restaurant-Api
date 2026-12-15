@@ -9,6 +9,8 @@ import org.springframework.stereotype.Component;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 public class JwtUtil {
@@ -21,6 +23,11 @@ public class JwtUtil {
 
     private SecretKey key;
 
+    // Key: token -> value: username
+    // Only tokens in this store are accepted, so logout can cancel a token.
+    // We usually store these tokens in an in-memory database such as Redis.
+    private final Map<String, String> tokenStore = new ConcurrentHashMap<>();
+
     // Initializes the key after the class is instantiated and
     // the jwtSecret is injected, preventing the repeated creation
     // of the key and enhancing performance
@@ -31,12 +38,14 @@ public class JwtUtil {
 
     // Generate JWT token
     public String generateToken(String username) {
-        return Jwts.builder()
+        String token = Jwts.builder()
                 .subject(username)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + jwtExpirationMs))
                 .signWith(key, Jwts.SIG.HS256)
                 .compact();
+        tokenStore.put(token, username);
+        return token;
     }
 
     // Get username from JWT token
@@ -47,8 +56,13 @@ public class JwtUtil {
                 .getPayload().getSubject();
     }
 
+    // Cancel a token on logout
+    public void invalidateToken(String token) {
+        tokenStore.remove(token);
+    }
+
     // Validate JWT token. An invalid token throws a JwtException, which
-    // JwtAuthFilter passes on to the handlers in GlobalExceptionHandler.
+    // is handled in GlobalExceptionHandler.
     public void validateJwtToken(String token) {
         if (token.isBlank())
             throw new MalformedJwtException("JWT claims string is empty");
@@ -56,5 +70,8 @@ public class JwtUtil {
         Jwts.parser()
                 .verifyWith(key).build()
                 .parseSignedClaims(token);
+
+        if (!tokenStore.containsKey(token))
+            throw new JwtException("JWT token is logged out or unknown");
     }
 }
