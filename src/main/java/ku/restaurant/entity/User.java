@@ -23,6 +23,11 @@ public class User {
     private String name;
 
     private String role;
+
+    // Who checks the login: "local" (our password) or "google".
+    // null means local, for users created before this field.
+    private String provider;
+
     private Instant createdAt;
 
     public UUID getId() {
@@ -63,6 +68,14 @@ public class User {
 
     public void setRole(String role) {
         this.role = role;
+    }
+
+    public String getProvider() {
+        return provider;
+    }
+
+    public void setProvider(String provider) {
+        this.provider = provider;
     }
 
     public Instant getCreatedAt() {
