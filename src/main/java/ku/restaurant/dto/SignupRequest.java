@@ -15,6 +15,7 @@ public class SignupRequest {
     private String password;
 
     @NotBlank(message = "Name is mandatory")
+    @Size(max = 100, message = "Name must be at most 100 characters in length")
     @Pattern(regexp = "^[a-zA-Z]+$", message = "Name can only contain letters")
     private String name;
 
