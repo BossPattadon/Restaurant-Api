@@ -10,6 +10,7 @@ import jakarta.persistence.EntityNotFoundException;
 import ku.restaurant.util.LogUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -18,6 +19,7 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.HashMap;
@@ -55,6 +57,27 @@ public class GlobalExceptionHandler {
             MethodArgumentTypeMismatchException ex) {
         logger.error("Invalid request value: {}", LogUtil.clean(ex.getMessage()));
         return new ResponseEntity<>("Invalid value for " + ex.getName(), HttpStatus.BAD_REQUEST);
+    }
+
+    // Thrown by @Min and @Max on request parameters
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<Map<String, String>> handleParameterValidationExceptions(
+            HandlerMethodValidationException ex) {
+        Map<String, String> errors = new HashMap<>();
+        ex.getParameterValidationResults().forEach(result ->
+                result.getResolvableErrors().forEach(error ->
+                        errors.put(result.getMethodParameter().getParameterName(),
+                                error.getDefaultMessage())));
+        logger.error("Request Parameter Error: {}", errors);
+        return new ResponseEntity<>(errors, HttpStatus.BAD_REQUEST);
+    }
+
+    // sortBy is not a field of the entity
+    @ExceptionHandler(PropertyReferenceException.class)
+    public ResponseEntity<String> handlePropertyReferenceExceptions(
+            PropertyReferenceException ex) {
+        logger.error("Invalid sort field: {}", LogUtil.clean(ex.getMessage()));
+        return new ResponseEntity<>("Invalid value for sortBy", HttpStatus.BAD_REQUEST);
     }
 
     // ----- Entity errors -----
