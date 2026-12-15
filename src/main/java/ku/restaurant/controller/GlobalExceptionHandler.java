@@ -7,6 +7,9 @@ import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.security.SecurityException;
 import jakarta.persistence.EntityExistsException;
 import jakarta.persistence.EntityNotFoundException;
+import ku.restaurant.util.LogUtil;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -23,6 +26,8 @@ import java.util.Map;
 @ControllerAdvice
 public class GlobalExceptionHandler {
 
+    private final Logger logger = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
     // ----- Input errors -----
 
     // Thrown by @Valid
@@ -32,6 +37,7 @@ public class GlobalExceptionHandler {
         Map<String, String> errors = new HashMap<>();
         ex.getBindingResult().getFieldErrors().forEach(error ->
                 errors.put(error.getField(), error.getDefaultMessage()));
+        logger.error("JSON Input Error: {}", errors);
         return new ResponseEntity<>(errors, HttpStatus.BAD_REQUEST);
     }
 
@@ -39,6 +45,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<String> handleUnreadableBodyExceptions(
             HttpMessageNotReadableException ex) {
+        logger.error("Malformed request body: {}", LogUtil.clean(ex.getMessage()));
         return new ResponseEntity<>("Malformed request body", HttpStatus.BAD_REQUEST);
     }
 
@@ -46,6 +53,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<String> handleTypeMismatchExceptions(
             MethodArgumentTypeMismatchException ex) {
+        logger.error("Invalid request value: {}", LogUtil.clean(ex.getMessage()));
         return new ResponseEntity<>("Invalid value for " + ex.getName(), HttpStatus.BAD_REQUEST);
     }
 
@@ -54,18 +62,21 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(EntityNotFoundException.class)
     public ResponseEntity<String> handleEntityNotFoundExceptions(
             EntityNotFoundException ex) {
+        logger.error("Entity not found: {}", LogUtil.clean(ex.getMessage()));
         return new ResponseEntity<>(ex.getMessage(), HttpStatus.NOT_FOUND);
     }
 
     @ExceptionHandler(EntityExistsException.class)
     public ResponseEntity<String> handleEntityExistsExceptions(
             EntityExistsException ex) {
+        logger.error("Entity already exists: {}", LogUtil.clean(ex.getMessage()));
         return new ResponseEntity<>(ex.getMessage(), HttpStatus.BAD_REQUEST);
     }
 
     // ----- Authentication errors -----
 
-    // Thrown by AuthenticationManager during login
+    // Thrown by AuthenticationManager during login.
+    // AuthenticationEventListener already logs it.
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<String> handleBadCredentialsExceptions(
             BadCredentialsException ex) {
@@ -76,6 +87,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(UsernameNotFoundException.class)
     public ResponseEntity<String> handleUsernameNotFoundExceptions(
             UsernameNotFoundException ex) {
+        logger.warn("JWT rejected: {}", LogUtil.clean(ex.getMessage()));
         return new ResponseEntity<>("User not found", HttpStatus.UNAUTHORIZED);
     }
 
@@ -83,22 +95,26 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(SecurityException.class)
     public ResponseEntity<String> handleJwtSignatureExceptions(SecurityException ex) {
+        logger.warn("JWT rejected: {}", LogUtil.clean(ex.getMessage()));
         return new ResponseEntity<>("Invalid JWT signature", HttpStatus.UNAUTHORIZED);
     }
 
     @ExceptionHandler(ExpiredJwtException.class)
     public ResponseEntity<String> handleExpiredJwtExceptions(ExpiredJwtException ex) {
+        logger.warn("JWT rejected: {}", LogUtil.clean(ex.getMessage()));
         return new ResponseEntity<>("JWT token is expired", HttpStatus.UNAUTHORIZED);
     }
 
     @ExceptionHandler(UnsupportedJwtException.class)
     public ResponseEntity<String> handleUnsupportedJwtExceptions(UnsupportedJwtException ex) {
+        logger.warn("JWT rejected: {}", LogUtil.clean(ex.getMessage()));
         return new ResponseEntity<>("JWT token is unsupported", HttpStatus.UNAUTHORIZED);
     }
 
     // Malformed tokens and any other JWT problem
     @ExceptionHandler({MalformedJwtException.class, JwtException.class})
     public ResponseEntity<String> handleInvalidJwtExceptions(JwtException ex) {
+        logger.warn("JWT rejected: {}", LogUtil.clean(ex.getMessage()));
         return new ResponseEntity<>("Invalid JWT token", HttpStatus.UNAUTHORIZED);
     }
 }
